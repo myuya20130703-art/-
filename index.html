@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>3D Official Locker Game</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; touch-action: none; }
+    #lockerBtn { position: absolute; top: 12px; left: 12px; padding: 10px 16px; background: #ff9800; color: #fff; border: 2px solid #fff; border-radius: 8px; font-weight: bold; z-index: 20; }
+    #ui { position: absolute; top: 60px; left: 12px; color: white; background: rgba(15,20,30,0.92); padding: 14px; border-radius: 12px; border: 1px solid #4fc3f7; z-index: 20; width: 220px; font-size: 13px; }
+    #ui.hidden { display: none; }
+    #ui h4 { margin: 8px 0 4px; color: #4fc3f7; border-bottom: 1px solid #333; padding-bottom: 2px; }
+    #ui select { width: 100%; padding: 6px; border-radius: 6px; background: #222; color: #fff; border: 1px solid #555; }
+    #pad { position: absolute; bottom: 30px; left: 30px; width: 110px; height: 110px; background: rgba(255,255,255,0.2); border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); }
+    #stick { position: absolute; top: 35px; left: 35px; width: 40px; height: 40px; background: white; border-radius: 50%; }
+    .actBtn { position: absolute; right: 25px; width: 72px; height: 72px; color: white; border: 2px solid white; border-radius: 50%; font-weight: bold; font-size: 13px; }
+    #jumpBtn { bottom: 35px; background: rgba(33,150,243,0.8); }
+    #swingBtn { bottom: 120px; background: rgba(244,67,54,0.8); }
+  </style>
+  <script src="https://cloudflare.com"></script>
+</head>
+<body>
+  <button id="lockerBtn">🛡️ 公式ロッカー</button>
+  <div id="ui">
+    <div style="font-size:11px; color:#aaa; margin-bottom:6px;">※運営公式デザインから選択</div>
+    <h4>👤 スキン</h4>
+    <select id="skinSelect">
+      <option value="rookie">01. ルーキーエージェント</option>
+      <option value="knight">02. ロイヤルナイト</option>
+      <option value="cyber">03. サイバー忍者</option>
+    </select>
+    <h4>🎒 バック</h4>
+    <select id="backSelect">
+      <option value="pack">01. タクティカルパック</option>
+      <option value="wings">02. メカウイング</option>
+      <option value="cape">03. 王者のマント</option>
+      <option value="katana">04. 二刀流・背負い刀</option>
+    </select>
+    <h4>⛏️ ツルハシ</h4>
+    <select id="pickSelect">
+      <option value="standard">01. ピッケル</option>
+      <option value="scythe">02. リーパー大鎌</option>
+      <option value="hammer">03. ギガハンマー</option>
+    </select>
+    <h4>🪂 グライダー</h4>
+    <select id="gliderSelect">
+      <option value="wing">01. デルタウイング</option>
+      <option value="jet">02. ツインジェット</option>
+      <option value="ufo">03. ギャラクシーUFO</option>
+    </select>
+  </div>
+
+  <div id="pad"><div id="stick"></div></div>
+  <button id="swingBtn" class="actBtn">SWING</button>
+  <button id="jumpBtn" class="actBtn">JUMP</button>
+
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 20, 80);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 150);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(15, 30, 15);
+    dirLight.castShadow = true;
+    scene.add(dirLight, new THREE.AmbientLight(0xffffff, 0.6));
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x4caf50 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground, new THREE.GridHelper(120, 60, 0x2e7d32, 0x388e3c));
+
+    const hill = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 8), new THREE.MeshStandardMaterial({ color: 0x795548 }));
+    hill.position.set(0, 2.5, -10);
+    hill.castShadow = true;
+    hill.receiveShadow = true;
+    scene.add(hill);
+
+    const player = new THREE.Group();
+    const headGroup = new THREE.Group(); headGroup.position.y = 1.65;
+    const bodyGroup = new THREE.Group(); bodyGroup.position.y = 1.02;
+
+    function createLimb(x, y) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, y, 0);
+      return pivot;
+    }
+    const armL = createLimb(-0.42, 1.35), armR = createLimb(0.42, 1.35);
+    const legL = createLimb(-0.16, 0.65), legR = createLimb(0.16, 0.65);
+    const backSlot = new THREE.Group(); backSlot.position.set(0, 1.1, -0.2);
+    const pickSlot = new THREE.Group(); pickSlot.position.set(0, -0.58, 0.1);
+    const gliderSlot = new THREE.Group(); gliderSlot.position.set(0, 2.35, 0);
+    gliderSlot.visible = false;
+
+    armR.add(pickSlot);
+    player.add(headGroup, bodyGroup, armL, armR, legL, legR, backSlot, gliderSlot);
+    scene.add(player);
+
+    const mat = (hex, metal = 0.2) => new THREE.MeshStandardMaterial({ color: hex, metalness: metal, roughness: 0.4 });
+    function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
+    function addPart(parent, geo, m, x = 0, y = 0, z = 0) {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function buildSkin(type) {
+      [headGroup, bodyGroup, armL, armR, legL, legR].forEach(clearGroup);
+      if (type === 'rookie') {
+        addPart(headGroup, new THREE.BoxGeometry(0.5, 0.5, 0.5), mat(0xffcca0));
+        addPart(headGroup, new THREE.BoxGeometry(0.54, 0.15, 0.54), mat(0x222222), 0, 0.22, 0);
+        addPart(bodyGroup, new THREE.BoxGeometry(0.6, 0.75, 0.3), mat(0x1e88e5));
+        [armL, armR].forEach(a => addPart(a, new THREE.BoxGeometry(0.2, 0.65, 0.2), mat(0xffcca0), 0, -0.32, 0));
+        [legL, legR].forEach(l => addPart(l, new THREE.BoxGeometry(0.24, 0.65, 0.24), mat(0x263238), 0, -0.32, 0));
+      } else if (type === 'knight') {
+        addPart(headGroup, new THREE.BoxGeometry(0.54, 0.54, 0.54), mat(0xb0bec5, 0.7));
+        addPart(headGroup, new THREE.BoxGeometry(0.12, 0.25, 0.6), mat(0xffd54f, 0.8), 0, 0.25, 0);
+        addPart(bodyGroup, new THREE.BoxGeometry(0.66, 0.78, 0.36), mat(0x78909c, 0.7));
+        [armL, armR].forEach(a => {
+          addPart(a, new THREE.BoxGeometry(0.22, 0.65, 0.22), mat(0x90a4ae, 0.7), 0, -0.32, 0);
+          addPart(a, new THREE.SphereGeometry(0.18), mat(0xffd54f, 0.8), 0, -0.05, 0);
+        });
+        [legL, legR].forEach(l => addPart(l, new THREE.BoxGeometry(0.26, 0.65, 0.26), mat(0x546e7a, 0.7), 0, -0.32, 0));
+      } else if (type === 'cyber') {
+        addPart(headGroup, new THREE.BoxGeometry(0.5, 0.5, 0.5), mat(0x1a1a2e, 0.5));
+        addPart(headGroup, new THREE.BoxGeometry(0.52, 0.12, 0.52), mat(0x00e5ff, 0.3), 0, 0.05, 0.02);
+        addPart(headGroup, new THREE.ConeGeometry(0.08, 0.3, 4), mat(0xff0055), -0.22, 0.35, 0);
+        addPart(headGroup, new THREE.ConeGeometry(0.08, 0.3, 4), mat(0xff0055), 0.22, 0.35, 0);
+        addPart(bodyGroup, new THREE.BoxGeometry(0.58, 0.75, 0.3), mat(0x16213e, 0.6));
+        [armL, armR].forEach(a => addPart(a, new THREE.BoxGeometry(0.19, 0.65, 0.19), mat(0x0f3460, 0.6), 0, -0.32, 0));
+        [legL, legR].forEach(l => addPart(l, new THREE.BoxGeometry(0.22, 0.65, 0.22), mat(0x1a1a2e, 0.6), 0, -0.32, 0));
+      }
+    }
+
+    function buildBack(type) {
+      clearGroup(backSlot);
+      if (type === 'pack') {
+        addPart(backSlot, new THREE.BoxGeometry(0.42, 0.52, 0.22), mat(0x455a64));
+      } else if (type === 'wings') {
+        [-1, 1].forEach(dir => {
+          const w1 = addPart(backSlot, new THREE.BoxGeometry(0.75, 0.2, 0.05), mat(0x00e5ff, 0.6), dir * 0.45, 0.15, -0.05);
+          w1.rotation.z = -dir * 0.35;
+          const w2 = addPart(backSlot, new THREE.BoxGeometry(0.55, 0.15, 0.05), mat(0xffffff, 0.6), dir * 0.35, -0.05, -0.05);
+          w2.rotation.z = -dir * 0.15;
+        });
+      } else if (type === 'cape') {
+        const cape = addPart(backSlot, new THREE.BoxGeometry(0.58, 0.95, 0.04), mat(0xc62828), 0, -0.15, -0.02);
+        cape.rotation.x = 0.15;
+      } else if (type === 'katana') {
+        [-1, 1].forEach(dir => {
+          const sword = addPart(backSlot, new THREE.BoxGeometry(0.06, 1.1, 0.08), mat(0x212121, 0.8));
+          sword.rotation.z = dir * 0.55;
+        });
+      }
+    }
+
+    function buildPickaxe(type) {
+      clearGroup(pickSlot);
+      const handle = addPart(pickSlot, new THREE.CylinderGeometry(0.03, 0.03, 0.95), mat(0x4e342e));
+      handle.rotation.x = Math.PI / 2;
+      if (type === 'standard') {
+        addPart(pickSlot, new THREE.BoxGeometry(0.7, 0.08, 0.12), mat(0x90a4ae, 0.8), 0, 0, 0.42);
+      } else if (type === 'scythe') {
+        const blade = addPart(pickSlot, new THREE.BoxGeometry(0.65, 0.06, 0.25), mat(0xff1744, 0.7), 0.22, 0, 0.42);
+        blade.rotation.y = -0.3;
+      } else if (type === 'hammer') {
+        addPart(pickSlot, new THREE.BoxGeometry(0.55, 0.32, 0.32), mat(0xffb300, 0.8), 0, 0, 0.42);
+      }
+    }
+
+    function buildGlider(type) {
+      clearGroup(gliderSlot);
+      if (type === 'wing') {
+        addPart(gliderSlot, new THREE.BoxGeometry(1.9, 0.08, 0.85), mat(0x29b6f6));
+      } else if (type === 'jet') {
+        addPart(gliderSlot, new THREE.BoxGeometry(1.1, 0.18, 0.6), mat(0x37474f, 0.7));
+        [-0.65, 0.65].forEach(x => {
+          const eng = addPart(gliderSlot, new THREE.CylinderGeometry(0.16, 0.16, 0.8), mat(0xff5722, 0.8), x, 0, 0);
+          eng.rotation.x = Math.PI / 2;
+        });
+      } else if (type === 'ufo') {
+        addPart(gliderSlot, new THREE.CylinderGeometry(0.9, 1.2, 0.25, 16), mat(0x7e57c2, 0.7));
+        addPart(gliderSlot, new THREE.SphereGeometry(0.5, 16, 8), mat(0x00e676, 0.3), 0, 0.15, 0);
+      }
+    }
+
+    buildSkin('rookie');
+    buildBack('pack');
+    buildPickaxe('standard');
+    buildGlider('wing');
